@@ -129,26 +129,133 @@ storytelling-map/
 
 ---
 
+## Phase 3: 글 뷰어 + 장소 정규화 파이프라인
+
+### 핵심 기능
+| 기능 | 설명 |
+|------|------|
+| **글 뷰어** (`/view/:id`) | 피드에서 글 클릭 → StorytellingMap 포맷으로 표시 |
+| **장소 추출** | tiptap 콘텐츠에서 장소명 자동 추출 (마커/키워드/패턴) |
+| **장소 해석** | 50+ 도시/랜드마크 내장 사전으로 좌표 변환 |
+| **스토리 변환** | FeedItem + 좌표 → StoryData (섹션/경로/맵뷰 자동 생성) |
+
+### 장소 정규화 파이프라인 아키텍처
+```
+FeedItem.content (tiptap JSON)
+    │
+    ▼
+┌─────────────────────┐
+│ LocationExtractor    │  텍스트에서 장소명 추출
+│ (SimpleLocationExtractor)
+│ - [location: ...] 마커 (confidence: 1.0)
+│ - 키워드 기반 ("in Paris") (confidence: 0.8)
+│ - 대문자 패턴 (confidence: 0.4)
+└────────┬────────────┘
+         │ ExtractedLocation[]
+         ▼
+┌─────────────────────┐
+│ LocationResolver     │  장소명 → 좌표 변환
+│ (StaticLocationResolver)
+│ - 정확 일치 (이름/별칭)
+│ - 퍼지 매칭 (부분 문자열)
+│ - EXIF 좌표 패스스루
+└────────┬────────────┘
+         │ ResolvedLocation[]
+         ▼
+┌─────────────────────┐
+│ StoryConverter       │  FeedItem + 좌표 → StoryData
+│ - tiptap 섹션 파싱 (헤딩 기준 분할)
+│ - 섹션-장소 매칭 (이름 포함 여부)
+│ - 경로 세그먼트 생성
+│ - MapView 자동 생성
+└────────┬────────────┘
+         │ StoryData
+         ▼
+    StorytellingMap 렌더링
+```
+
+### 인터페이스 설계 (확장 포인트)
+```typescript
+// 현재: SimpleLocationExtractor (휴리스틱)
+// 확장: LLMLocationExtractor (GPT/Claude API), EXIFLocationExtractor
+interface LocationExtractor {
+  extract(content: string): Promise<ExtractedLocation[]>
+}
+
+// 현재: StaticLocationResolver (내장 사전)
+// 확장: NominatimResolver, MapboxResolver (지오코딩 API)
+interface LocationResolver {
+  resolve(locations: ExtractedLocation[]): Promise<ResolvedLocation[]>
+}
+```
+
+### FeedCard → ViewPage 흐름
+1. `FeedCard` → `<Link to="/view/{id}">` 래핑
+2. `ViewPage` → `useParams`로 ID 추출
+3. `storage.getById(id)` → `FeedItem` 로드
+4. `buildStoryFromFeedItemAsync(item)` → 비동기 파이프라인 실행
+5. `<StorytellingMap story={storyData} />` 렌더링
+
+### 프로젝트 구조 (Phase 3 추가분)
+```
+src/
+├── geo/
+│   ├── LocationExtractor.ts    장소 추출기 (텍스트 → 장소명)
+│   ├── LocationResolver.ts     장소 해석기 (장소명 → 좌표)
+│   ├── StoryConverter.ts       스토리 변환기 (FeedItem → StoryData)
+│   └── index.ts                파이프라인 오케스트레이터
+├── pages/
+│   └── ViewPage.tsx            글 뷰어 페이지
+├── types/
+│   └── location.ts             장소 관련 타입 정의
+└── test/
+    ├── geo.test.ts             장소 파이프라인 테스트 (24개)
+    └── viewPage.test.tsx       뷰어 페이지 테스트 (3개)
+```
+
+---
+
+## Phase 3 리뷰 반영
+
+### 에이전트 리뷰 결과
+- QA: Critical 0, Major 3 (퍼지 매칭 false positive, 중복 텍스트 추출, 키워드 regex 한계)
+- Review: Critical 0, Major 4 (퍼지 매칭, 중복 코드, 싱글톤 패턴, subtitle 계약)
+- Designer: Critical 5, Improvement 8 (섹션 수 하드코딩, 스피너 접근성, 포커스 관리)
+
+### 수정 사항
+
+| 이슈 | 수정 내용 |
+|------|-----------|
+| 퍼지 매칭 false positive (la, sf, dc) | 3자 미만 문자열 퍼지 매칭 제외 |
+| StoryCard 섹션 수 하드코딩 (10) | `totalSections` prop 추가, 실제 섹션 수 표시 |
+| ViewPage 로딩 스피너 접근성 | `role="status"` + `aria-label` + sr-only 텍스트 추가 |
+| ProgressBar 접근성 없음 | `role="progressbar"` + `aria-valuenow/min/max` + `aria-label` |
+| ViewPage sync vs async 호출 | `buildStoryFromFeedItem` → `buildStoryFromFeedItemAsync` (await) |
+
+---
+
 ## 최종 테스트 결과
 
 ```
-Test Files  5 passed (5)
-     Tests  38 passed (38)
+Test Files  7 passed (7)
+     Tests  65 passed (65)
 
-- storyData.test.ts:    7 tests  (데이터 무결성)
-- hooks.test.ts:        6 tests  (경로 계산, 스크롤 추적)
-- components.test.tsx: 12 tests  (스토리 컴포넌트 렌더링)
-- pages.test.tsx:       7 tests  (피드/글쓰기 컴포넌트)
-- storage.test.ts:      6 tests  (어댑터 CRUD)
+- storyData.test.ts:     7 tests  (데이터 무결성)
+- hooks.test.ts:         6 tests  (경로 계산, 스크롤 추적)
+- components.test.tsx:  12 tests  (스토리 컴포넌트 렌더링)
+- pages.test.tsx:        7 tests  (피드/글쓰기 컴포넌트)
+- storage.test.ts:       6 tests  (어댑터 CRUD)
+- geo.test.ts:          24 tests  (장소 추출/해석/변환 파이프라인)
+- viewPage.test.tsx:     3 tests  (뷰어 페이지 상태)
 ```
 
 ## 빌드 결과
 
 ```
 ✓ TypeScript: 0 errors
-✓ Vite Build: 성공 (5.99s)
-  - CSS: 98.12 kB (gzip: 15.68 kB)
-  - JS: 1,695.52 kB (gzip: 494.33 kB)
+✓ Vite Build: 성공 (9.55s)
+  - CSS: 98.52 kB (gzip: 15.76 kB)
+  - JS: 1,706.73 kB (gzip: 498.16 kB)
 ```
 
 ## 기술 스택
@@ -172,3 +279,4 @@ Test Files  5 passed (5)
 | `/` | FeedPage | 피드 목록, 정렬, 삭제 |
 | `/write` | WritePage | tiptap 에디터, 저장 |
 | `/story` | StoryPage | StorytellingMap 데모 |
+| `/view/:id` | ViewPage | 글 뷰어 (StorytellingMap 포맷) |

@@ -6,9 +6,10 @@ interface StoryCardProps {
   section: StorySection
   index: number
   isActive: boolean
+  totalSections: number
 }
 
-export function StoryCard({ section, index, isActive }: StoryCardProps) {
+export function StoryCard({ section, index, isActive, totalSections }: StoryCardProps) {
   const cardRef = useRef<HTMLDivElement>(null)
   const [isVisible, setIsVisible] = useState(false)
 
@@ -126,7 +127,7 @@ export function StoryCard({ section, index, isActive }: StoryCardProps) {
           {/* Section number */}
           <div className="mt-8 pt-6 border-t border-slate-100 flex items-center justify-between">
             <span className="text-xs font-mono text-slate-300">
-              {String(index + 1).padStart(2, '0')} / {String(10).padStart(2, '0')}
+              {String(index + 1).padStart(2, '0')} / {String(totalSections).padStart(2, '0')}
             </span>
             {isActive && (
               <span className="text-xs font-medium text-emerald-500 flex items-center gap-1.5">

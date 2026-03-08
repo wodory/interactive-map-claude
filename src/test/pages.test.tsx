@@ -47,7 +47,11 @@ describe('FeedCard', () => {
   }
 
   it('renders title, excerpt, and date', () => {
-    render(<FeedCard item={mockItem} />)
+    render(
+      <MemoryRouter>
+        <FeedCard item={mockItem} />
+      </MemoryRouter>,
+    )
     expect(screen.getByText('My Test Story')).toBeInTheDocument()
     expect(screen.getByText('This is a short excerpt of the story content.')).toBeInTheDocument()
     expect(screen.getByText('1h ago')).toBeInTheDocument()
@@ -55,12 +59,20 @@ describe('FeedCard', () => {
 
   it('renders delete button when onDelete is provided', () => {
     const onDelete = vi.fn()
-    render(<FeedCard item={mockItem} onDelete={onDelete} />)
+    render(
+      <MemoryRouter>
+        <FeedCard item={mockItem} onDelete={onDelete} />
+      </MemoryRouter>,
+    )
     expect(screen.getByLabelText('Delete story')).toBeInTheDocument()
   })
 
   it('does not render delete button when onDelete is not provided', () => {
-    render(<FeedCard item={mockItem} />)
+    render(
+      <MemoryRouter>
+        <FeedCard item={mockItem} />
+      </MemoryRouter>,
+    )
     expect(screen.queryByLabelText('Delete')).not.toBeInTheDocument()
   })
 })

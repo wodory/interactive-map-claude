@@ -30,6 +30,7 @@ export function ContentLayer({ story, activeIndex }: ContentLayerProps) {
             section={section}
             index={index}
             isActive={index === activeIndex}
+            totalSections={story.sections.length}
           />
         ))}
 

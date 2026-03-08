@@ -11,7 +11,14 @@ export function ProgressBar({ progress, activeIndex, totalSections, locationName
   return (
     <div className="fixed top-0 left-0 right-0 z-50">
       {/* Progress bar */}
-      <div className="h-1 bg-slate-200/30 backdrop-blur-sm">
+      <div
+        className="h-1 bg-slate-200/30 backdrop-blur-sm"
+        role="progressbar"
+        aria-valuenow={Math.round(progress * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label="Story reading progress"
+      >
         <div
           className="h-full bg-emerald-500 transition-all duration-300 ease-out"
           style={{ width: `${progress * 100}%` }}
