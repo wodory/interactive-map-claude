@@ -234,28 +234,75 @@ src/
 
 ---
 
+## Phase 4: PostgreSQL Storage Adapter
+
+### 핵심 기능
+| 기능 | 설명 |
+|------|------|
+| **PostgresStorageAdapter** | `StorageAdapter` 인터페이스의 PostgreSQL 구현 |
+| **마이그레이션 시스템** | `schema_migrations` 테이블로 버전 추적, 자동 실행 |
+| **어댑터 팩토리** | `STORAGE_ADAPTER` 환경변수로 local/postgres 전환 |
+| **OS별 설치 가이드** | macOS, Ubuntu, Fedora, Windows, Docker 지원 |
+
+### 아키텍처
+```
+STORAGE_ADAPTER env
+    │
+    ▼
+createAdapter()
+    ├── "local"  → LocalStorageAdapter (브라우저 localStorage)
+    └── "postgres" → PostgresStorageAdapter (postgres.js)
+                      ├── runMigrations() → schema_migrations 추적
+                      └── postgres-config → DATABASE_URL 또는 PG_* 변수
+```
+
+### 프로젝트 구조 (Phase 4 추가분)
+```
+src/storage/
+├── PostgresStorageAdapter.ts   PostgreSQL CRUD (UPSERT, snake_case→camelCase)
+├── postgres-config.ts          환경변수 → 접속 설정 변환
+├── runMigrations.ts            마이그레이션 러너 (schema_migrations 추적)
+└── createAdapter.ts            팩토리 (env → 어댑터 인스턴스)
+src/test/
+└── postgres-storage.test.ts    15 tests (어댑터, 설정, 마이그레이션)
+docs/
+└── POSTGRESQL_SETUP.md         OS별 설치/초기화/콜드 스타트 가이드
+.env.example                    환경변수 템플릿
+```
+
+### 기술 선택
+| 결정 | 이유 |
+|------|------|
+| **postgres.js** (vs pg) | ESM 네이티브, Tagged template SQL (인젝션 방지), 경량 |
+| **BIGINT 컬럼** | `Date.now()` epoch ms 그대로 저장 |
+| **UPSERT** | `ON CONFLICT (id) DO UPDATE` — LocalStorageAdapter와 동일한 동작 |
+| **동적 import** | postgres 의존성을 local 모드에서 번들에 포함시키지 않음 |
+
+---
+
 ## 최종 테스트 결과
 
 ```
-Test Files  7 passed (7)
-     Tests  65 passed (65)
+Test Files  8 passed (8)
+     Tests  80 passed (80)
 
-- storyData.test.ts:     7 tests  (데이터 무결성)
-- hooks.test.ts:         6 tests  (경로 계산, 스크롤 추적)
-- components.test.tsx:  12 tests  (스토리 컴포넌트 렌더링)
-- pages.test.tsx:        7 tests  (피드/글쓰기 컴포넌트)
-- storage.test.ts:       6 tests  (어댑터 CRUD)
-- geo.test.ts:          24 tests  (장소 추출/해석/변환 파이프라인)
-- viewPage.test.tsx:     3 tests  (뷰어 페이지 상태)
+- storyData.test.ts:          7 tests  (데이터 무결성)
+- hooks.test.ts:              6 tests  (경로 계산, 스크롤 추적)
+- components.test.tsx:       12 tests  (스토리 컴포넌트 렌더링)
+- pages.test.tsx:             7 tests  (피드/글쓰기 컴포넌트)
+- storage.test.ts:            6 tests  (LocalStorage 어댑터 CRUD)
+- geo.test.ts:               24 tests  (장소 추출/해석/변환 파이프라인)
+- viewPage.test.tsx:          3 tests  (뷰어 페이지 상태)
+- postgres-storage.test.ts:  15 tests  (PostgreSQL 어댑터/설정/마이그레이션)
 ```
 
 ## 빌드 결과
 
 ```
 ✓ TypeScript: 0 errors
-✓ Vite Build: 성공 (9.55s)
-  - CSS: 98.52 kB (gzip: 15.76 kB)
-  - JS: 1,706.73 kB (gzip: 498.16 kB)
+✓ Vite Build: 성공 (7.63s)
+  - CSS: 99.86 kB (gzip: 15.96 kB)
+  - JS: 1,707.07 kB (gzip: 498.26 kB)
 ```
 
 ## 기술 스택
@@ -269,6 +316,7 @@ Test Files  7 passed (7)
 | MapLibre GL JS | 5.19 | 지도 렌더링 |
 | tiptap | latest | 리치 텍스트 에디터 |
 | react-router-dom | latest | SPA 라우팅 |
+| postgres.js | 3.4 | PostgreSQL 클라이언트 |
 | Vitest | 4.0 | 테스트 |
 | Testing Library | 16.3 | 컴포넌트 테스트 |
 
@@ -280,3 +328,12 @@ Test Files  7 passed (7)
 | `/write` | WritePage | tiptap 에디터, 저장 |
 | `/story` | StoryPage | StorytellingMap 데모 |
 | `/view/:id` | ViewPage | 글 뷰어 (StorytellingMap 포맷) |
+
+## 문서
+
+| 문서 | 설명 |
+|------|------|
+| `docs/DEVELOPER_GUIDE.md` | 개발자 가이드 (아키텍처, 타입, 컴포넌트, 확장 방법) |
+| `docs/REPORT.md` | 프로젝트 보고서 (본 문서) |
+| `docs/ANALYSIS.md` | 원본 Codrops 데모 분석 |
+| `docs/POSTGRESQL_SETUP.md` | PostgreSQL OS별 설치/초기화/콜드 스타트 가이드 |
