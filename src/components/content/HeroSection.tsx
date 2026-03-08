@@ -35,10 +35,14 @@ export function HeroSection({ title, subtitle, tagline, heroImage }: HeroSection
         'overflow-hidden'
       )}
     >
-      {/* Background image */}
+      {/* Background image or gradient fallback */}
       <div
         className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{ backgroundImage: `url(${heroImage})` }}
+        style={{
+          background: heroImage
+            ? (heroImage.startsWith('http') ? `url(${heroImage}) center/cover no-repeat` : heroImage)
+            : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
+        }}
       />
       <div className="absolute inset-0 bg-slate-900/60" />
 

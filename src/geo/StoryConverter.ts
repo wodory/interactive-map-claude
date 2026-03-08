@@ -8,8 +8,8 @@ const DEFAULT_CENTER: GeoPoint = { lat: 48.8566, lng: 2.3522 } // Paris
 const MAP_STYLE = 'https://basemaps.cartocdn.com/gl/positron-gl-style/style.json'
 const TRAIL_COLOR = '#cbd5e1'
 const TRAIL_VISITED_COLOR = '#10b981'
-const DEFAULT_HERO_IMAGE = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
-const DEFAULT_ZOOM = 10
+const DEFAULT_HERO_GRADIENT = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)'
+const DEFAULT_ZOOM = 11
 
 interface TiptapNode {
   type: string
@@ -26,38 +26,39 @@ interface ParsedSection {
 
 /**
  * Parse tiptap JSON to extract sections split by headings.
- * Each heading starts a new section; content before the first heading
- * goes into a default "Introduction" section.
+ * If no headings exist, splits by location mentions.
  */
-function parseTiptapSections(jsonStr: string): ParsedSection[] {
+function parseTiptapSections(jsonStr: string, locations: ResolvedLocation[]): ParsedSection[] {
   let doc: TiptapNode
   try {
     doc = JSON.parse(jsonStr) as TiptapNode
   } catch {
-    // If not valid JSON, treat entire content as a single section
-    return [{
-      title: 'Story',
-      content: jsonStr,
-      images: [],
-    }]
+    return splitPlainTextBySections(jsonStr, locations)
   }
 
   if (!doc.content || !Array.isArray(doc.content)) {
-    return [{
-      title: 'Story',
-      content: extractNodeText(doc),
-      images: [],
-    }]
+    return splitPlainTextBySections(extractNodeText(doc), locations)
   }
 
+  const hasHeadings = doc.content.some(node => node.type === 'heading')
+
+  if (hasHeadings) {
+    return parseTiptapByHeadings(doc)
+  }
+
+  const text = extractNodeText(doc)
+  const images = extractAllImages(doc)
+  return splitPlainTextBySections(text, locations, images)
+}
+
+function parseTiptapByHeadings(doc: TiptapNode): ParsedSection[] {
   const sections: ParsedSection[] = []
   let currentTitle = 'Introduction'
   let currentContent = ''
   let currentImages: StoryImage[] = []
 
-  for (const node of doc.content) {
+  for (const node of doc.content!) {
     if (node.type === 'heading') {
-      // If we have accumulated content, push the current section
       if (currentContent.trim() || currentImages.length > 0) {
         sections.push({
           title: currentTitle,
@@ -70,13 +71,11 @@ function parseTiptapSections(jsonStr: string): ParsedSection[] {
       currentImages = []
     } else {
       currentContent += extractNodeText(node) + '\n'
-      // Extract images from this node
       const images = extractImagesFromNode(node)
       currentImages.push(...images)
     }
   }
 
-  // Push the final section
   if (currentContent.trim() || currentImages.length > 0 || sections.length === 0) {
     sections.push({
       title: currentTitle,
@@ -89,8 +88,64 @@ function parseTiptapSections(jsonStr: string): ParsedSection[] {
 }
 
 /**
- * Recursively extract plain text from a tiptap node.
+ * Split plain text into sections based on location mentions.
  */
+function splitPlainTextBySections(
+  text: string,
+  locations: ResolvedLocation[],
+  existingImages: StoryImage[] = [],
+): ParsedSection[] {
+  if (locations.length <= 1) {
+    return [{
+      title: locations[0]?.name ?? 'Story',
+      content: text,
+      images: existingImages,
+    }]
+  }
+
+  const mentions: { name: string; index: number }[] = []
+  const lowerText = text.toLowerCase()
+
+  for (const loc of locations) {
+    const idx = lowerText.indexOf(loc.name.toLowerCase())
+    if (idx >= 0) {
+      mentions.push({ name: loc.name, index: idx })
+    }
+  }
+
+  mentions.sort((a, b) => a.index - b.index)
+
+  if (mentions.length <= 1) {
+    return [{
+      title: mentions[0]?.name ?? locations[0]?.name ?? 'Story',
+      content: text,
+      images: existingImages,
+    }]
+  }
+
+  const sections: ParsedSection[] = []
+  for (let i = 0; i < mentions.length; i++) {
+    const start = mentions[i].index
+    const end = i < mentions.length - 1 ? mentions[i + 1].index : text.length
+    const sectionText = text.slice(start, end).trim()
+
+    sections.push({
+      title: mentions[i].name,
+      content: sectionText,
+      images: i === 0 ? existingImages : [],
+    })
+  }
+
+  if (mentions[0].index > 0) {
+    const preamble = text.slice(0, mentions[0].index).trim()
+    if (preamble) {
+      sections[0].content = preamble + '\n\n' + sections[0].content
+    }
+  }
+
+  return sections
+}
+
 function extractNodeText(node: TiptapNode): string {
   if (node.type === 'text' && typeof node.text === 'string') {
     return node.text
@@ -103,9 +158,6 @@ function extractNodeText(node: TiptapNode): string {
   return ''
 }
 
-/**
- * Recursively extract image nodes from tiptap content.
- */
 function extractImagesFromNode(node: TiptapNode): StoryImage[] {
   const images: StoryImage[] = []
 
@@ -129,34 +181,68 @@ function extractImagesFromNode(node: TiptapNode): StoryImage[] {
   return images
 }
 
+function extractAllImages(doc: TiptapNode): StoryImage[] {
+  return extractImagesFromNode(doc)
+}
+
 /**
- * Generate a MapViewState centered on a given location.
+ * Generate a MapViewState with cinematic bearing and pitch.
+ * Varies bearing and pitch per section index for visual interest.
  */
-function makeMapView(coordinates: GeoPoint, zoom: number = DEFAULT_ZOOM): MapViewState {
+function makeMapView(coordinates: GeoPoint, sectionIndex: number, totalSections: number): MapViewState {
+  const bearingPattern = [-15, 20, -10, 25, -20, 15, -30, 10, 5, -25]
+  const bearing = bearingPattern[sectionIndex % bearingPattern.length]
+
+  const progress = totalSections > 1 ? sectionIndex / (totalSections - 1) : 0.5
+  const basePitch = 35
+  const pitchVariation = 15
+  const pitch = basePitch + Math.sin(progress * Math.PI) * pitchVariation
+
+  const zoomVariation = [0, -0.5, 0.5, -1, 1, 0, -0.5, 0.5]
+  const zoom = DEFAULT_ZOOM + (zoomVariation[sectionIndex % zoomVariation.length] ?? 0)
+
   return {
     center: coordinates,
-    zoom,
+    zoom: Math.round(zoom * 10) / 10,
+    bearing: Math.round(bearing),
+    pitch: Math.round(pitch),
   }
 }
 
 /**
- * Generate path segments connecting sequential locations.
- * Each segment is a straight line between consecutive locations.
+ * Generate path segments with intermediate waypoints for smoother trails.
  */
 function generatePathSegments(locations: ResolvedLocation[]): GeoPoint[][] {
   if (locations.length < 2) return []
 
   const segments: GeoPoint[][] = []
   for (let i = 0; i < locations.length - 1; i++) {
-    segments.push([locations[i].coordinates, locations[i + 1].coordinates])
+    const from = locations[i].coordinates
+    const to = locations[i + 1].coordinates
+
+    const midLat = (from.lat + to.lat) / 2
+    const midLng = (from.lng + to.lng) / 2
+
+    const dLat = to.lat - from.lat
+    const dLng = to.lng - from.lng
+    const dist = Math.sqrt(dLat * dLat + dLng * dLng)
+
+    if (dist < 0.001) {
+      segments.push([from, to])
+      continue
+    }
+
+    const offsetScale = dist * 0.1 * (i % 2 === 0 ? 1 : -1)
+    const waypoint: GeoPoint = {
+      lat: midLat + (-dLng / dist) * offsetScale,
+      lng: midLng + (dLat / dist) * offsetScale,
+    }
+
+    segments.push([from, waypoint, to])
   }
   return segments
 }
 
-/**
- * Match resolved locations to parsed sections by checking if
- * the location name appears in the section content or title.
- */
 function matchLocationToSection(
   section: ParsedSection,
   locations: ResolvedLocation[]
@@ -180,8 +266,9 @@ export function convertFeedItemToStory(
   item: FeedItem,
   locations: ResolvedLocation[]
 ): StoryData {
-  const parsedSections = parseTiptapSections(item.content)
+  const parsedSections = parseTiptapSections(item.content, locations)
   const pathSegments = generatePathSegments(locations)
+  const totalSections = parsedSections.length
 
   const sections: StorySection[] = parsedSections.map((parsed, index) => {
     const matchedLocation = matchLocationToSection(parsed, locations)
@@ -199,10 +286,9 @@ export function convertFeedItemToStory(
       location: locationName,
       content: parsed.content,
       images: parsed.images.length > 0 ? parsed.images : undefined,
-      mapView: makeMapView(coordinates),
+      mapView: makeMapView(coordinates, index, totalSections),
     }
 
-    // Attach the path segment leading to this section (if available)
     if (index > 0 && index - 1 < pathSegments.length) {
       section.pathSegment = pathSegments[index - 1]
     }
@@ -210,19 +296,22 @@ export function convertFeedItemToStory(
     return section
   })
 
-  // Extract first image for hero, or use default gradient
   const firstImage = sections.find(s => s.images && s.images.length > 0)?.images?.[0]
-  const heroImage = firstImage?.src ?? DEFAULT_HERO_IMAGE
+  const heroImage = firstImage?.src ?? ''
+
+  const introQuote = item.excerpt && item.excerpt.length > 10 ? item.excerpt : ''
 
   return {
     title: item.title,
     subtitle: item.excerpt || 'A story',
     tagline: item.excerpt || '',
     heroImage,
-    introQuote: '',
+    introQuote,
     sections,
     mapStyle: MAP_STYLE,
     trailColor: TRAIL_COLOR,
     trailVisitedColor: TRAIL_VISITED_COLOR,
   }
 }
+
+export { DEFAULT_HERO_GRADIENT }

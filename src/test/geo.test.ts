@@ -128,6 +128,224 @@ describe('SimpleLocationExtractor', () => {
   })
 })
 
+// ---------- Korean Location Extraction ----------
+
+describe('Korean LocationExtractor', () => {
+  const extractor = new SimpleLocationExtractor()
+
+  it('extracts Korean locations with 에서 particle', async () => {
+    const content = makeTiptapDoc('서울에서 출발하여 부산까지의 여행 기록입니다.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).toContain('서울')
+    expect(names).toContain('부산')
+  })
+
+  it('extracts Korean locations with 에 particle', async () => {
+    const content = makeTiptapDoc('제주도에 도착했습니다.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names.some(n => n.includes('제주'))).toBe(true)
+  })
+
+  it('extracts Korean locations with 으로/로 particle', async () => {
+    const content = makeTiptapDoc('대전으로 이동했습니다. 경주로 향했습니다.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).toContain('대전')
+    expect(names).toContain('경주')
+  })
+
+  it('normalizes Korean place names (strips suffixes)', async () => {
+    const content = makeTiptapDoc('서울역에서 KTX를 탔습니다.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).toContain('서울')
+  })
+
+  it('extracts multiple Korean locations from travel content', async () => {
+    const content = makeTiptapDoc(
+      '서울에서 출발하여 대전에 도착했습니다. 대전에서 경주로 이동하고, 경주에서 부산까지 갔습니다.'
+    )
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).toContain('서울')
+    expect(names).toContain('대전')
+    expect(names).toContain('경주')
+    expect(names).toContain('부산')
+  })
+
+  it('filters Korean stop words', async () => {
+    const content = makeTiptapDoc('우리에서 출발하여 오늘까지 여행했습니다.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).not.toContain('우리')
+    expect(names).not.toContain('오늘')
+  })
+
+  it('extracts mixed Korean and English locations', async () => {
+    const content = makeTiptapDoc('서울에서 출발하여 visited Tokyo for a week.')
+    const results = await extractor.extract(content)
+    const names = results.map(r => r.name)
+    expect(names).toContain('서울')
+    expect(names).toContain('Tokyo')
+  })
+})
+
+// ---------- Korean Location Resolution ----------
+
+describe('Korean LocationResolver', () => {
+  const resolver = new StaticLocationResolver()
+
+  it('resolves Korean city names', async () => {
+    const locations = [
+      { name: '서울', source: 'text' as const, confidence: 0.8 },
+      { name: '부산', source: 'text' as const, confidence: 0.8 },
+    ]
+    const resolved = await resolver.resolve(locations)
+    expect(resolved).toHaveLength(2)
+
+    const seoul = resolved.find(r => r.name === '서울')
+    expect(seoul).toBeDefined()
+    expect(seoul!.coordinates.lat).toBeCloseTo(37.5665, 1)
+
+    const busan = resolved.find(r => r.name === '부산')
+    expect(busan).toBeDefined()
+    expect(busan!.coordinates.lat).toBeCloseTo(35.1796, 1)
+  })
+
+  it('resolves Korean landmark names', async () => {
+    const locations = [
+      { name: '경복궁', source: 'text' as const, confidence: 0.8 },
+      { name: '해운대', source: 'text' as const, confidence: 0.8 },
+      { name: '불국사', source: 'text' as const, confidence: 0.8 },
+    ]
+    const resolved = await resolver.resolve(locations)
+    expect(resolved).toHaveLength(3)
+  })
+
+  it('resolves Jeju and sub-areas', async () => {
+    const locations = [
+      { name: '제주', source: 'text' as const, confidence: 0.8 },
+      { name: '한라산', source: 'text' as const, confidence: 0.8 },
+    ]
+    const resolved = await resolver.resolve(locations)
+    expect(resolved).toHaveLength(2)
+    expect(resolved[0].coordinates.lat).toBeCloseTo(33.5, 0)
+  })
+})
+
+// ---------- StoryConverter map animation quality ----------
+
+describe('StoryConverter map animation', () => {
+  it('generates bearing and pitch values for sections', () => {
+    const item = makeFeedItem({
+      content: makeTiptapWithHeadings([
+        { heading: 'Paris', text: 'We explored Paris.' },
+        { heading: 'Berlin', text: 'Then visited Berlin.' },
+        { heading: 'Rome', text: 'Finally arrived in Rome.' },
+      ]),
+    })
+
+    const locations: ResolvedLocation[] = [
+      { name: 'Paris', coordinates: { lat: 48.8566, lng: 2.3522 }, source: 'text' },
+      { name: 'Berlin', coordinates: { lat: 52.52, lng: 13.405 }, source: 'text' },
+      { name: 'Rome', coordinates: { lat: 41.9028, lng: 12.4964 }, source: 'text' },
+    ]
+
+    const story = convertFeedItemToStory(item, locations)
+
+    // Each section should have bearing and pitch
+    for (const section of story.sections) {
+      expect(section.mapView.bearing).toBeDefined()
+      expect(section.mapView.pitch).toBeDefined()
+      expect(typeof section.mapView.bearing).toBe('number')
+      expect(typeof section.mapView.pitch).toBe('number')
+      expect(section.mapView.pitch).toBeGreaterThan(0)
+    }
+
+    // Bearing values should vary between sections
+    const bearings = story.sections.map(s => s.mapView.bearing!)
+    const uniqueBearings = new Set(bearings)
+    expect(uniqueBearings.size).toBeGreaterThan(1)
+  })
+
+  it('generates curved path segments (3+ points)', () => {
+    const item = makeFeedItem({
+      content: makeTiptapWithHeadings([
+        { heading: 'Paris', text: 'Starting in Paris.' },
+        { heading: 'Berlin', text: 'Going to Berlin.' },
+      ]),
+    })
+
+    const locations: ResolvedLocation[] = [
+      { name: 'Paris', coordinates: { lat: 48.8566, lng: 2.3522 }, source: 'text' },
+      { name: 'Berlin', coordinates: { lat: 52.52, lng: 13.405 }, source: 'text' },
+    ]
+
+    const story = convertFeedItemToStory(item, locations)
+    const segment = story.sections[1].pathSegment!
+    expect(segment.length).toBe(3) // start + waypoint + end
+  })
+
+  it('splits plain text by location mentions when no headings', () => {
+    const item = makeFeedItem({
+      content: makeTiptapDoc(
+        '서울에서 출발하여 대전에 도착했습니다. 대전에서 부산으로 이동했습니다.'
+      ),
+    })
+
+    const locations: ResolvedLocation[] = [
+      { name: '서울', coordinates: { lat: 37.5665, lng: 126.978 }, source: 'text' },
+      { name: '대전', coordinates: { lat: 36.3504, lng: 127.3845 }, source: 'text' },
+      { name: '부산', coordinates: { lat: 35.1796, lng: 129.0756 }, source: 'text' },
+    ]
+
+    const story = convertFeedItemToStory(item, locations)
+    // Should create multiple sections even without headings
+    expect(story.sections.length).toBeGreaterThanOrEqual(2)
+  })
+})
+
+// ---------- End-to-end Korean pipeline ----------
+
+describe('Korean end-to-end pipeline', () => {
+  it('processes Korean travel content through full pipeline', async () => {
+    const item = makeFeedItem({
+      title: '한국 여행기',
+      excerpt: '서울에서 부산까지',
+      content: makeTiptapWithHeadings([
+        { heading: '서울', text: '서울에서 출발하여 경복궁을 방문했습니다.' },
+        { heading: '대전', text: '대전에 도착하여 성심당에서 빵을 먹었습니다.' },
+        { heading: '부산', text: '부산 해운대에서 일몰을 보았습니다.' },
+      ]),
+    })
+
+    const story = await buildStoryFromFeedItemAsync(item)
+
+    expect(story.title).toBe('한국 여행기')
+    expect(story.sections.length).toBeGreaterThanOrEqual(3)
+
+    // Verify Seoul coordinates
+    const seoulSection = story.sections.find(s =>
+      s.mapView.center.lat > 37 && s.mapView.center.lat < 38
+    )
+    expect(seoulSection).toBeDefined()
+
+    // Verify Busan coordinates
+    const busanSection = story.sections.find(s =>
+      s.mapView.center.lat > 35 && s.mapView.center.lat < 36
+    )
+    expect(busanSection).toBeDefined()
+
+    // Should have bearing and pitch
+    for (const section of story.sections) {
+      expect(section.mapView.bearing).toBeDefined()
+      expect(section.mapView.pitch).toBeGreaterThan(0)
+    }
+  })
+})
+
 // ---------- StaticLocationResolver ----------
 
 describe('StaticLocationResolver', () => {
@@ -253,9 +471,9 @@ describe('convertFeedItemToStory', () => {
 
     const story = convertFeedItemToStory(item, locations)
 
-    // Second section should have a pathSegment from Paris to Berlin
+    // Second section should have a pathSegment from Paris to Berlin (with waypoint)
     expect(story.sections[1].pathSegment).toBeDefined()
-    expect(story.sections[1].pathSegment).toHaveLength(2)
+    expect(story.sections[1].pathSegment!.length).toBeGreaterThanOrEqual(2)
   })
 
   it('handles content with no locations (default center)', () => {
@@ -335,7 +553,8 @@ describe('convertFeedItemToStory', () => {
 
     const story = convertFeedItemToStory(item, [])
 
-    expect(story.heroImage).toContain('gradient')
+    // heroImage is empty when no images; gradient fallback is in HeroSection component
+    expect(story.heroImage).toBe('')
   })
 })
 

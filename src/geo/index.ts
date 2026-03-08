@@ -7,6 +7,9 @@ import { convertFeedItemToStory } from './StoryConverter'
 export { SimpleLocationExtractor } from './LocationExtractor'
 export { StaticLocationResolver } from './LocationResolver'
 export { convertFeedItemToStory } from './StoryConverter'
+export { extractLocationsFromImages } from './EXIFExtractor'
+export { LLMLocationExtractor } from './LLMLocationExtractor'
+export { CompositeLocationExtractor } from './CompositeLocationExtractor'
 
 const extractor = new SimpleLocationExtractor()
 const resolver = new StaticLocationResolver()
