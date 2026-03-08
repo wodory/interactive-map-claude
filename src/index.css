@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Georgia", "Cambria", "Times New Roman", "Times", serif;
+}
+
+/* MapLibre marker pulse animation */
+@keyframes pulse-marker {
+  0%, 100% {
+    box-shadow: 0 0 12px rgba(16, 185, 129, 0.5), 0 2px 8px rgba(0, 0, 0, 0.3);
+    transform: scale(1);
+  }
+  50% {
+    box-shadow: 0 0 24px rgba(16, 185, 129, 0.8), 0 2px 12px rgba(0, 0, 0, 0.2);
+    transform: scale(1.15);
+  }
+}
+
+/* Smooth scrolling */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Typography refinements */
+body {
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Hide MapLibre attribution for clean design */
+.maplibregl-ctrl-bottom-left,
+.maplibregl-ctrl-bottom-right {
+  opacity: 0.3;
+  transition: opacity 0.3s;
+}
+
+.maplibregl-ctrl-bottom-left:hover,
+.maplibregl-ctrl-bottom-right:hover {
+  opacity: 1;
+}
