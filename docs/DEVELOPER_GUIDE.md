@@ -43,35 +43,35 @@ StorytellingMap은 스크롤 기반 스토리텔링 지도 뷰어입니다. 사�
 
 ### 필수 조건
 - Node.js 18+
-- npm 9+ 또는 yarn
+- pnpm 10+
 
 ### 설치
 ```bash
 cd storytelling-map
-npm install
+pnpm install
 ```
 
 ### 개발 서버
 ```bash
-npm run dev
+pnpm dev
 # → http://localhost:5173
 ```
 
 ### 프로덕션 빌드
 ```bash
-npm run build
-npm run preview  # 빌드 결과 미리보기
+pnpm build
+pnpm preview  # 빌드 결과 미리보기
 ```
 
 ### 테스트
 ```bash
-npm test          # 단일 실행
+pnpm test          # 단일 실행
 npm run test:watch  # 감시 모드
 ```
 
 ### 린트
 ```bash
-npm run lint
+pnpm lint
 ```
 
 ---
@@ -854,7 +854,7 @@ expect(story.sections.length).toBeGreaterThanOrEqual(2)
 
 ### 테스트 실행
 ```bash
-npm test              # 전체 실행
+pnpm test              # 전체 실행
 npx vitest run geo    # 특정 파일 실행
 npx vitest --watch    # 감시 모드
 ```

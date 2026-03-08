@@ -68,36 +68,36 @@ describe('StoryCard', () => {
   }
 
   it('renders section title and location', () => {
-    render(<StoryCard section={mockSection} index={0} isActive={false} />)
+    render(<StoryCard section={mockSection} index={0} isActive={false} totalSections={5} />)
     expect(screen.getByText('Test City')).toBeInTheDocument()
     expect(screen.getByText('Test Location')).toBeInTheDocument()
   })
 
   it('renders subtitle', () => {
-    render(<StoryCard section={mockSection} index={0} isActive={false} />)
+    render(<StoryCard section={mockSection} index={0} isActive={false} totalSections={5} />)
     expect(screen.getByText('A test journey')).toBeInTheDocument()
   })
 
   it('renders content paragraphs', () => {
-    render(<StoryCard section={mockSection} index={0} isActive={false} />)
+    render(<StoryCard section={mockSection} index={0} isActive={false} totalSections={5} />)
     expect(screen.getByText('First paragraph.')).toBeInTheDocument()
     expect(screen.getByText('Second paragraph.')).toBeInTheDocument()
   })
 
   it('renders images with alt text and caption', () => {
-    render(<StoryCard section={mockSection} index={0} isActive={false} />)
+    render(<StoryCard section={mockSection} index={0} isActive={false} totalSections={5} />)
     expect(screen.getByAltText('Test image')).toBeInTheDocument()
     expect(screen.getByText('A caption')).toBeInTheDocument()
   })
 
   it('shows reading indicator when active', () => {
-    render(<StoryCard section={mockSection} index={0} isActive={true} />)
+    render(<StoryCard section={mockSection} index={0} isActive={true} totalSections={5} />)
     expect(screen.getByText('Reading')).toBeInTheDocument()
   })
 
   it('has data-story-section attribute', () => {
     const { container } = render(
-      <StoryCard section={mockSection} index={0} isActive={false} />
+      <StoryCard section={mockSection} index={0} isActive={false} totalSections={5} />
     )
     expect(container.querySelector('[data-story-section="test-section"]')).toBeInTheDocument()
   })
