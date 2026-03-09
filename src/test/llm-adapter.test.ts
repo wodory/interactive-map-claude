@@ -86,7 +86,10 @@ describe('LLMLocationExtractor', () => {
 describe('CompositeLocationExtractor', () => {
   // Mock extractor that returns fixed results
   class MockExtractor implements LocationExtractor {
-    constructor(private results: ExtractedLocation[]) {}
+    private results: ExtractedLocation[]
+    constructor(results: ExtractedLocation[]) {
+      this.results = results
+    }
     async extract(): Promise<ExtractedLocation[]> {
       return this.results
     }
